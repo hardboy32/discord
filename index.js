@@ -941,21 +941,21 @@ async function handleMusicSearchSelection(interaction) {
   const pending = pendingMusicSelections.get(selectionId);
   if (!pending || pending.expiresAt <= Date.now()) {
     pendingMusicSelections.delete(selectionId);
-    await replyEphemeralAndDelete({ content: 'This song selection has expired. Send your request again.' });
+    await replyEphemeralAndDelete(interaction, { content: 'This song selection has expired. Send your request again.' });
     return;
   }
   if (interaction.user.id !== pending.userId) {
-    await replyEphemeralAndDelete({ content: 'Only the person who requested these songs can choose one.' });
+    await replyEphemeralAndDelete(interaction, { content: 'Only the person who requested these songs can choose one.' });
     return;
   }
   if (interaction.guildId !== pending.guildId || interaction.channelId !== pending.channelId) {
-    await replyEphemeralAndDelete({ content: 'This selection belongs to another channel.' });
+    await replyEphemeralAndDelete(interaction, { content: 'This selection belongs to another channel.' });
     return;
   }
   const index = Number(parts[2]);
   const track = Number.isInteger(index) ? pending.candidates[index] : null;
   if (!track) {
-    await replyEphemeralAndDelete({ content: 'That result is no longer available. Search again.' });
+    await replyEphemeralAndDelete(interaction, { content: 'That result is no longer available. Search again.' });
     return;
   }
   await interaction.deferUpdate();
