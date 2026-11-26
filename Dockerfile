@@ -4,8 +4,14 @@ WORKDIR /usr/src/app
 RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
-ARG EJS_COMMIT=cd4e87f52e87ab6d8b318fd3a817adda6fafa8dc
-RUN git clone --depth 1 https://github.com/kikkia/yt-cipher.git . \
+# Pin the upstream cipher fix for YouTube player 20779/20780.
+# This release also pins the matching EJS revision that fixes addOnDisposeCallback.
+ARG CIPHER_COMMIT=91d55a24fafd83fa85f72dfe6914626b05f799f6
+ARG EJS_COMMIT=c47fb1b54215afa4f6a3d557ad65bb724022f6ba
+RUN git init . \
+    && git remote add origin https://github.com/kikkia/yt-cipher.git \
+    && git fetch --depth 1 origin "$CIPHER_COMMIT" \
+    && git checkout --detach FETCH_HEAD \
     && git init ejs \
     && cd ejs \
     && git remote add origin https://github.com/yt-dlp/ejs.git \
