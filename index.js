@@ -55,7 +55,7 @@ const CLOUDFLARE_CHAT_MODEL = (() => {
   return configuredModel || '@cf/google/gemma-4-26b-a4b-it';
 })();
 const CLOUDFLARE_IMAGE_MODEL = (process.env.CLOUDFLARE_IMAGE_MODEL || '@cf/black-forest-labs/flux-1-schnell').trim();
-const GUILD_ID = (process.env.DISCORD_GUILD_ID || '').trim();
+const GUILD_ID = (process.env.DISCORD_GUILD_ID || process.env.DASHBOARD_GUILD_ID || '686002315148394502').trim();
 const WARNINGS_FILE = process.env.WARNINGS_FILE || path.join(__dirname, 'data', 'warnings.json');
 
 if (!TOKEN) {
