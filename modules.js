@@ -41,10 +41,78 @@ function getCoreCommands() {
       .addRoleOption(option => option.setName('staff_role').setDescription('Role that can view and manage tickets (or dashboard default)'))
       .addChannelOption(option => option.setName('transcript_channel').setDescription('Where closed ticket transcripts are sent (or dashboard default)').addChannelTypes(ChannelType.GuildText))
       .addChannelOption(option => option.setName('category').setDescription('Optional category for ticket channels').addChannelTypes(ChannelType.GuildCategory)),
+    new SlashCommandBuilder()
+      .setName('purge')
+      .setDescription('Delete recent and older messages from this channel')
+      .setDefaultMemberPermissions(PermissionFlagsBits.ManageMessages)
+      .addIntegerOption(option => option.setName('amount').setDescription('Number of messages to delete (1–1000)').setMinValue(1).setMaxValue(1000).setRequired(true)),
   ];
 }
 
 async function handleCoreInteraction(interaction) {
+  if (interaction.isChatInputCommand() && interaction.commandName === 'purge') {
+    if (!interaction.guild || !interaction.channel?.messages) {
+      await interaction.reply({ content: 'This command can only be used in a server text channel.', flags: MessageFlags.Ephemeral });
+      return true;
+    }
+    const amount = interaction.options.getInteger('amount', true);
+    const botMember = interaction.guild.members.me || await interaction.guild.members.fetch(interaction.client.user.id).catch(() => null);
+    const botPermissions = botMember && interaction.channel.permissionsFor(botMember);
+    if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageMessages)) {
+      await interaction.reply({ content: 'You need the Manage Messages permission to use this command.', flags: MessageFlags.Ephemeral });
+      return true;
+    }
+    if (!botPermissions?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.ManageMessages])) {
+      await interaction.reply({ content: 'The bot needs View Channel, Read Message History and Manage Messages permissions in this channel.', flags: MessageFlags.Ephemeral });
+      return true;
+    }
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    try {
+      const selected = [];
+      let before;
+      while (selected.length < amount) {
+        const batch = await interaction.channel.messages.fetch({
+          limit: Math.min(100, amount - selected.length),
+          ...(before ? { before } : {}),
+        });
+        if (!batch.size) break;
+        selected.push(...batch.values());
+        const oldest = batch.last();
+        if (!oldest || oldest.id === before || batch.size < 100) break;
+        before = oldest.id;
+      }
+      const cutoff = Date.now() - (14 * 24 * 60 * 60 * 1000) + 60_000;
+      const recent = selected.filter(message => message.createdTimestamp >= cutoff);
+      const old = selected.filter(message => message.createdTimestamp < cutoff);
+      let deletedCount = 0;
+      if (recent.length > 1) {
+        const deleted = await interaction.channel.bulkDelete(recent, true);
+        deletedCount += deleted.size;
+      } else if (recent.length === 1) {
+        await recent[0].delete();
+        deletedCount += 1;
+      }
+      // Bulk deletion is limited to messages younger than 14 days; delete older messages one by one.
+      for (const message of old) {
+        try {
+          await message.delete();
+          deletedCount += 1;
+        } catch (error) {
+          if (error.code !== 10008 && error.code !== 10003) throw error;
+        }
+      }
+      const skippedCount = selected.length - deletedCount;
+      await interaction.editReply({
+        content: '🧹 Deleted **' + deletedCount + '** message(s).' +
+          (skippedCount ? ' ' + skippedCount + ' message(s) were already missing or could not be deleted.' : '') +
+          (old.length ? ' Older-than-14-day messages were deleted individually.' : ''),
+      });
+    } catch (error) {
+      console.error('Purge command failed:', error.stack || error);
+      await interaction.editReply({ content: 'Could not finish deleting messages. Check the bot permissions and try a smaller amount.' }).catch(() => {});
+    }
+    return true;
+  }
   if (interaction.isChatInputCommand() && interaction.commandName === 'ticket-setup') {
     if (!ticketsEnabled(interaction.guildId)) { await interaction.reply({ content: 'Tickets are disabled in the dashboard.', flags: MessageFlags.Ephemeral }); return true; }
     if (!interaction.guild || !interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {
